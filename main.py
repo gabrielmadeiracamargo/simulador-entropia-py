@@ -1,177 +1,206 @@
-import random
+import turtle          
+import random          
+import numpy as np     
+import math            
+from math import comb  
+import matplotlib.pyplot as plt 
+import time           
 
-tamanho_carro = 3
-tamanho_ambiente = 5
+tamanho_carro = int(input("Qual o tamanho do carro? "))
+tamanho_ambiente = int(input("Qual o tamanho do ambiente? "))
 direcoes = ['C', 'B', 'E', 'D']
-posicao_carro = 0
-n_repeticoes = 1000
+n_repeticoes = int(input("Quantas repetições? "))
+tempo = float(input("Qual o tempo entre cada passo? "))
 
-atomos_carro = [[1 for _ in range(tamanho_carro)] for _ in range(tamanho_carro)] # criando matrizes 2D
-atomos_ambiente = [[0 for _ in range(tamanho_ambiente)] for _ in range(tamanho_ambiente)]
-# Em matrizes 2D, o padrão é [y][x]. O código segue esse padrão (por mais confuso que seja)
+# Criando as matrizes (dtype=int garante que são números inteiros 0 ou 1)
+atomos_carro = np.ones((tamanho_carro, tamanho_carro), dtype=int) 
+atomos_ambiente = np.zeros((tamanho_ambiente, tamanho_ambiente), dtype=int)
+
+posicao_carro = 0
+
+valores_entropia = [] # Lista para guardar os dados para o gráfico final
+
+def ha_atomo(lista):
+    return np.any(lista == 1) # retorna True se existe ao menos um 1 na matriz (ou seja, se existe um átomo) para evitar escolher espaços vazios
+
+def trocar_posicao(posicao_antiga, posicao_nova, lista): # só desocupar a posição antiga e ocupar a nova
+    lista[posicao_nova[0]][posicao_nova[1]] = 1
+    lista[posicao_antiga[0]][posicao_antiga[1]] = 0
+
+def trocar_lista(posicao_antiga, lista):
+    global posicao_carro # usando global para acessar a variável de fora da função
+    
+    lista[posicao_antiga[0]][posicao_antiga[1]] = 0 
+    
+    # a variável lista é a que ele está saindo
+    if lista is atomos_carro: 
+        atomos_ambiente[tamanho_ambiente-1][tamanho_ambiente-1] = 1 # ocupa porta no limite inferior direito (-1 porque arrays começam em 0)
+        posicao_carro += 1 # saiu do carro, andou pra frente
+    elif lista is atomos_ambiente:
+        atomos_carro[tamanho_carro-1][0] = 1 # ocupa porta no limite inferior esquerdo (0 também porque arrays começam em 0)
+        posicao_carro -=1
+
+def validar_e_trocar_posicao(posicao_antiga, posicao_nova, lista):
+    # a variável lista é a que ele está saindo
+
+    # Troca externa
+    if lista is atomos_carro:
+        # Se estava no limite inferior e está indo uma unidade à esquerda da porta, quer sair.
+        if posicao_antiga[0] == tamanho_carro-1 and posicao_nova[1] == -1:
+            # Se a outra porta está vazia (aqui é o canto inferior direito)
+            if atomos_ambiente[tamanho_ambiente-1][tamanho_ambiente-1] == 0:
+                trocar_lista(posicao_antiga, lista)
+                return True
+
+    elif lista is atomos_ambiente:
+        # A checagem da posição X é diferente: como o limite seria tamanho_ambiente-1 (arrays começam em zero), 
+        # e como a porta do ambiente é no canto inferior direito,
+        # se a posição é apenas tamanho_ambiente ele está indo para direita da porta, então quer trocar a lista.
+        if posicao_antiga[0] == tamanho_ambiente-1 and posicao_nova[1] == tamanho_ambiente:
+            # Verifica se o destino no carro (canto inferior esquerdo) está livre
+            if atomos_carro[tamanho_carro-1][0] == 0:
+                trocar_lista(posicao_antiga, lista)
+                return True
+
+    # Troca interna
+    max_y, max_x = lista.shape # shape é o tamanho de cada dimensão
+    # se está dentro dos limites
+    if (0 <= posicao_nova[0] < max_y) and (0 <= posicao_nova[1] < max_x):
+        # se o novo espaço está vazio
+        if lista[posicao_nova[0]][posicao_nova[1]] == 0: 
+            trocar_posicao(posicao_antiga, posicao_nova, lista)
+            return True
+    return False
 
 def movimentar_aleatoriamente(lista):
     if not ha_atomo(lista): return False
+    
+    linhas, colunas = np.where(lista == 1) # pega todas as coordenadas preenchidas
+    if len(linhas) == 0: return False # por acaso a matriz não é 2D?
+    
+    idx = random.randrange(len(linhas))
+    
+    posicao_antiga = (linhas[idx], colunas[idx]) # pega uma posição aleatória preenchida
+    
     direcao_escolhida = random.choice(direcoes)
-    y_aleatorio = random.randrange(0, len(lista)) # vai de 0 até o tanto de linhas
-    x_aleatorio = random.randrange(0, len(lista[0])) # vai de 0 até o tanto de colunas
-    while lista[y_aleatorio][x_aleatorio] == 0: # Se cair num espaço vazio, sortear um até achar um preenchido
-        y_aleatorio = random.randrange(0, len(lista))
-        x_aleatorio = random.randrange(0, len(lista[0]))
-    match direcao_escolhida: # mudando y e x baseado na direção
-        case 'C':
-            posicao_nova = (y_aleatorio-1, x_aleatorio)
-        case 'B':
-            posicao_nova = (y_aleatorio+1, x_aleatorio)
-        case 'E':
-            posicao_nova = (y_aleatorio, x_aleatorio-1)
-        case 'D':
-            posicao_nova = (y_aleatorio, x_aleatorio+1)
-    validar_e_trocar_posicao((y_aleatorio, x_aleatorio), posicao_nova, lista)
+    y, x = posicao_antiga
+    
+    match direcao_escolhida:
+        case 'C': posicao_nova = (y-1, x)
+        case 'B': posicao_nova = (y+1, x)
+        case 'E': posicao_nova = (y, x-1)
+        case 'D': posicao_nova = (y, x+1)
+        
+    validar_e_trocar_posicao(posicao_antiga, posicao_nova, lista)
 
-def validar_e_trocar_posicao(posicao_antiga, posicao_nova, lista):
-    if lista is atomos_carro and posicao_nova[0]==tamanho_carro-1 and posicao_nova[1]==-1 and atomos_ambiente[tamanho_ambiente-1][tamanho_ambiente-1] == 0:
-        # Se dentro do carro, estamos no Y mais baixo possível, X indo pra esquerda,
-        # e canto inferior direito do ambiente estiver vazio:
-        trocar_lista(posicao_antiga, lista)
-        return True
-    elif lista is atomos_ambiente and posicao_nova[0]==tamanho_ambiente-1 and posicao_nova[1]==tamanho_ambiente and atomos_carro[tamanho_carro-1][0] == 0:
-        # Ou, se no ambiente, estamos no Y mais baixo possível, X indo pra direito,
-        # e canto inferior esquerdo do carro estiver vazio:
-        trocar_lista(posicao_antiga, lista)
-        return True
-    # Agora, verificando se está tentando ir para fora dos limites
-    elif lista is atomos_carro and not ((0 <= posicao_nova[0] < tamanho_carro) and (0 <= posicao_nova[1] < tamanho_carro)): 
-        return False
-    elif lista is atomos_ambiente and not ((0 <= posicao_nova[0] < tamanho_ambiente) and (0 <= posicao_nova[1] < tamanho_ambiente)): 
-        return False
-    # Se não está tentando ir para fora/dentro nem está tentando ir para fora dos limites,
-    else: 
-        if lista[posicao_nova[0]][posicao_nova[1]] == 0: 
-            # Fazemos a mudança da posição dentro da mesma lista
-            trocar_posicao(posicao_antiga, posicao_nova, lista)
-            return True
-        else:
-            print("Está ocupado!")
-            return False
+# ANIMAÇÃO COM TURTLE
 
-def trocar_lista(posicao_antiga, lista):
-    print(f"Trocou lista estando em {posicao_antiga}")
-    global posicao_carro # Precisamos usar global pra acessar a mesma variável fora dessa função
-    lista[posicao_antiga[0]][posicao_antiga[1]] = 0 # Desocupar espaço
-    if lista is atomos_carro: 
-        atomos_ambiente[tamanho_ambiente-1][tamanho_ambiente-1] = 1 # Ocupar a porta
-        posicao_carro+=1
-    elif lista is atomos_ambiente:
-        atomos_carro[tamanho_carro-1][0] = 1
-        posicao_carro-=1
+TAMANHO_QUADRADO = 40  # tamanho em px de cada célula 
 
-def trocar_posicao(posicao_antiga, posicao_nova, lista):
-    print(f"Trocou posição de {posicao_antiga} para {posicao_nova}")
-    lista[posicao_nova[0]][posicao_nova[1]] = 1
-    lista[posicao_antiga[0]][posicao_antiga[1]] = 0 # ocupando e desocupando espaço
+X_AMBIENTE = -250      
+X_CARRO = 100          
+Y_BASE = 100           
 
-def ha_atomo(lista):
-    return any(1 in sublist for sublist in lista) # Isso vê se existe um 1 na matriz 2D dada
+def configurar_tela():
+    janela = turtle.Screen()
+    janela.title("Simulação de Entropia")
+    janela.setup(800, 600)
+    janela.tracer(0) # Desliga animação automática (desenho instantâneo)
+    return janela
 
-# ANIMAÇÃO E GRÁFICO
-import matplotlib.pyplot as plt
-from matplotlib.animation import FuncAnimation
-import numpy as np
-import math
-from math import comb   # Python oficial, desde versão 3.8
+def desenhar_quadrado(t, x, y, cor):
+    t.penup()
+    t.goto(x, y)
+    t.pendown()
+    t.color("black", cor)
+    t.begin_fill()
+    for _ in range(4):
+        t.forward(TAMANHO_QUADRADO)
+        t.right(90)
+    t.end_fill()
 
-def matriz_combinada():
-    carro = np.array(atomos_carro)
-    amb = np.array(atomos_ambiente)
+def desenhar_tudo(t):
+    t.clear() # limpa o desenho anterior
+    
+    t.penup()
+    t.goto(0, 250) # vai para o topo da tela
+    t.color("black")
+    # escreve a posição atual bem grande
+    t.write(f"Posição Atual do Carro: {int(posicao_carro)}", align="center", font=("Arial", 16, "bold"))
 
-    h_car, w_car = carro.shape
-    h_amb, w_amb = amb.shape
+    # desenhar lista do ambiente
+    for i in range(tamanho_ambiente):
+        for j in range(tamanho_ambiente):
+            x = X_AMBIENTE + (j * TAMANHO_QUADRADO)
+            y = Y_BASE - (i * TAMANHO_QUADRADO)
+            
+            if atomos_ambiente[i][j] == 1:
+                cor = "blue"
+            else:
+                cor = "white"
+            
+            desenhar_quadrado(t, x, y, cor)
+            
+    t.penup()
+    t.goto(X_AMBIENTE, Y_BASE + 10)
+    t.write("Ambiente (Externo)", font=("Arial", 12, "bold"))
 
-    h_total = max(h_car, h_amb)
-    w_total = w_car + w_amb
+    # desenhar lista do carro 
+    for i in range(tamanho_carro):
+        for j in range(tamanho_carro):
+            x = X_CARRO + (j * TAMANHO_QUADRADO)
+            y = Y_BASE - (i * TAMANHO_QUADRADO)
+            
+            if atomos_carro[i][j] == 1:
+                cor = "red" 
+            else:
+                cor = "white"
+                
+            desenhar_quadrado(t, x, y, cor)
 
-    M = np.zeros((h_total, w_total))
+    t.penup()
+    t.goto(X_CARRO, Y_BASE + 10)
+    t.write("Carro (Motor)", font=("Arial", 12, "bold"))
 
-    # posicionar carro à esquerda
-    M[h_total - h_car:, :w_car] = carro
+# EXECUÇÃO DO PROGRAMA
 
-    # posicionar ambiente à direita
-    M[h_total - h_amb:, w_car:] = amb
+# preparar a animação
+janela = configurar_tela()
+caneta = turtle.Turtle()
+caneta.hideturtle()
+caneta.speed(0)
 
-    return M
+print("Iniciando a simulação...")
 
-def desenhar_matriz(ax, matriz):
-    matriz = np.array(matriz)
-    h, w = matriz.shape
-
-    ax.clear()
-
-    # fundo branco
-    ax.imshow(np.ones((h, w)), cmap="gray", vmin=0, vmax=1, origin='upper')
-
-    # grade
-    ax.set_xticks(np.arange(-0.5, w, 1))
-    ax.set_yticks(np.arange(-0.5, h, 1))
-    ax.grid(color='black', linewidth=1)
-
-    # átomos
-    ys, xs = np.where(matriz == 1)
-    ax.scatter(xs, ys, s=180, c="black")
-
-    ax.set_aspect("equal")  # garante células iguais
-
-
-def atualizar(frame):
-    # mover átomos
+for passo in range(n_repeticoes):
+    
     movimentar_aleatoriamente(atomos_carro)
-    if ha_atomo(atomos_ambiente):
-        movimentar_aleatoriamente(atomos_ambiente)
-
-    # desenhar matrizes
-    desenhar_matriz(ax_amb, atomos_ambiente)
-    desenhar_matriz(ax_car, atomos_carro)
-
-    # títulos
-    ax_amb.set_title("Ambiente")
-    ax_car.set_title(f"Carro (pos = {posicao_carro})")
-
-    # cálculo de ln(Ω)
+    movimentar_aleatoriamente(atomos_ambiente)
+    
+    # cálculo da Entropia
     total = tamanho_carro**2
-    k = np.sum(atomos_carro)
+    k = int(np.sum(atomos_carro))
     omega = comb(total, k)
-    valor_ln = math.log(omega)
+    valor_ln = math.log(omega) if omega > 0 else 0
+    valores_entropia.append(valor_ln)
+    
+    desenhar_tudo(caneta)
+    janela.update() 
+    
+    time.sleep(tempo) 
 
-    # guardar valor
-    dados_entropia.append(valor_ln)
+# janela.exitonclick() mantinha a janela aberta até clicar.
 
-    # atualizar gráfico
-    linha_graf.set_data(range(len(dados_entropia)), dados_entropia)
-    ax_graf.set_xlim(0, max(10, len(dados_entropia)))
+# mostrar o gráfico final após o fim da simulação
+plt.figure(figsize=(10, 5))
+plt.plot(valores_entropia)
+plt.title('Evolução da Entropia ao longo do tempo')
+plt.xlabel('Passos')
+plt.ylabel('Entropia (ln Ω)')
+plt.grid(True)
 
-    return []
+# escreve a posição final na janela do gráfico
+mensagem = f"Posição Final do Carro: {int(posicao_carro)}"
+plt.figtext(0.5, 0.01, mensagem, ha="center", fontsize=12, bbox={"facecolor":"orange", "alpha":0.5, "pad":5})
 
-fig, (ax_amb, ax_car, ax_graf) = plt.subplots(1, 3, figsize=(13, 4))
-
-ax_amb.set_title("Ambiente")
-ax_car.set_title("Carro")
-
-dados_entropia = []
-
-linha_graf, = ax_graf.plot([], [], linewidth=2)
-ax_graf.set_title("Entropia ~ ln(Ω)")
-ax_graf.set_xlabel("Iteração")
-ax_graf.set_ylabel("ln(Ω)")
-ax_graf.set_xlim(0, n_repeticoes)
-
-# alinhar visualmente as alturas
-ax_amb.set_title("Ambiente (5×5)")
-ax_car.set_title("Carro (3×3)")
-
-dados_entropia = []
-anim = FuncAnimation(fig, atualizar, frames=n_repeticoes, interval=80, blit=False)
 plt.show()
-
-print(f"{atomos_ambiente}")
-print(atomos_carro)
-print(posicao_carro)
